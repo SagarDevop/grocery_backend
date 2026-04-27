@@ -27,7 +27,6 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.0.0",
     "morgan": "^1.10.1",
-    "morgan-body": "^2.6.9",
     "nodemailer": "^8.0.5",
     "razorpay": "^2.9.6",
     "validator": "^13.11.0",

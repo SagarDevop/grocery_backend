@@ -13,6 +13,8 @@ const UserSchema = new mongoose.Schema({
     type: String,
     required: true,
     unique: true,
+    lowercase: true,
+    trim: true,
   },
   password: {
     type: String,
@@ -125,5 +127,9 @@ const UserSchema = new mongoose.Schema({
     default: 0
   }
 }, { timestamps: true });
+
+// Indexes for admin queries
+UserSchema.index({ role: 1, sellerStatus: 1 });   // Seller listing & pending approvals
+UserSchema.index({ sellerStatus: 1 });              // Pending sellers filter
 
 module.exports = mongoose.model('User', UserSchema);

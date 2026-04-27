@@ -9,6 +9,7 @@ const OrderSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
     required: true,
+    index: true,
   },
   subtotal: { type: Number, required: true },
   discount_amount: { type: Number, default: 0 },
@@ -36,6 +37,7 @@ const OrderSchema = new mongoose.Schema({
     type: String,
     enum: ['PLACED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'],
     default: 'PLACED',
+    index: true,
   },
   payment_status: {
     type: String,
@@ -59,5 +61,11 @@ const OrderSchema = new mongoose.Schema({
   razorpay_payment_id: String,
   razorpay_signature: String
 }, { timestamps: true });
+
+// Compound indexes for frequent query patterns
+OrderSchema.index({ user_id: 1, createdAt: -1 });          // My orders (sorted)
+OrderSchema.index({ 'items.seller_id': 1, createdAt: -1 }); // Seller orders
+OrderSchema.index({ status: 1, createdAt: -1 });             // Admin filtered views
+OrderSchema.index({ razorpay_order_id: 1 }, { sparse: true }); // Payment verification (sparse: many orders won't have this)
 
 module.exports = mongoose.model('Order', OrderSchema);

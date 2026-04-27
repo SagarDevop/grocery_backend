@@ -1,46 +1,97 @@
 const Queue = require('bull');
-const { sendOrderConfirmation, sendOrderStatusUpdate, sendAbandonedCartEmail } = require('./emailService');
-const User = require('../models/User');
-const Cart = require('../models/Cart');
+const logger = require('../utils/logger');
 
-// 1. Email Queue
-const emailQueue = new Queue('email-notifications', process.env.REDIS_URL || 'redis://localhost:6379');
-emailQueue.on('error', (err) => {
-    // console.error('📧 Email Queue Redis Error:', err.message); // Silenced to reduce noise
-});
+/**
+ * Queue Service
+ * Uses Bull + Redis for background job processing.
+ * Wrapped in try-catch so that Redis failures don't crash the server.
+ */
 
-// 2. Report Queue
-const reportQueue = new Queue('reports', process.env.REDIS_URL || 'redis://localhost:6379');
-reportQueue.on('error', (err) => {
-    // console.error('📊 Report Queue Redis Error:', err.message); // Silenced to reduce noise
-});
+let emailQueue;
+let reportQueue;
 
-// Email Worker
-emailQueue.process(async (job) => {
-    const { type, data } = job.data;
-    try {
-        console.log(`📦 Processing background task: ${type}`);
-        
-        if (type === 'ORDER_CONFIRMATION') {
-            await sendOrderConfirmation(data.email, data.order);
-        } else if (type === 'STATUS_UPDATE') {
-            await sendOrderStatusUpdate(data.email, data.orderId, data.status);
-        } else if (type === 'ABANDONED_CART') {
-            // Check if cart still has items and user hasn't bought anything
-            const cart = await Cart.findOne({ userId: data.userId });
-            const user = await User.findById(data.userId);
-            if (cart && cart.items.length > 0 && user) {
-                await sendAbandonedCartEmail(user.email, user.name, cart.items);
-            }
-        }
-        
-    } catch (err) {
-        console.error(`❌ Background Job Error [${type}]:`, err);
-        throw err;
+try {
+  const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
+
+  // 1. Email Queue
+  emailQueue = new Queue('email-notifications', redisUrl, {
+    defaultJobOptions: {
+      removeOnComplete: 100,  // Keep last 100 completed jobs
+      removeOnFail: 50,       // Keep last 50 failed jobs
+      attempts: 3,            // Retry failed jobs 3 times
+      backoff: {
+        type: 'exponential',
+        delay: 2000
+      }
     }
-});
+  });
+
+  emailQueue.on('error', (err) => {
+    // Only log once if it's a persistent connection issue to avoid log spam
+    if (err.code !== 'ECONNRESET' && err.code !== 'ECONNREFUSED' && err.message) {
+      logger.error(`Email Queue Error: ${err.message}`);
+    } else if (!err.message) {
+      logger.error('Email Queue encountered an unknown error');
+    }
+  });
+
+  // 2. Report Queue
+  reportQueue = new Queue('reports', redisUrl, {
+    defaultJobOptions: {
+      removeOnComplete: 50,
+      removeOnFail: 20,
+      attempts: 2,
+    }
+  });
+
+  reportQueue.on('error', (err) => {
+    if (err.code !== 'ECONNRESET' && err.code !== 'ECONNREFUSED' && err.message) {
+      logger.error(`Report Queue Error: ${err.message}`);
+    }
+  });
+
+  // Email Worker
+  emailQueue.process(async (job) => {
+    const { type, data } = job.data;
+    logger.info(`Processing background task: ${type}`);
+    
+    // Lazy-load to avoid circular dependency
+    const { sendOrderConfirmation, sendOrderStatusUpdate, sendAbandonedCartEmail } = require('./emailService');
+    
+    if (type === 'ORDER_CONFIRMATION') {
+      await sendOrderConfirmation(data.email, data.order);
+    } else if (type === 'STATUS_UPDATE') {
+      await sendOrderStatusUpdate(data.email, data.orderId, data.status);
+    } else if (type === 'ABANDONED_CART') {
+      const User = require('../models/User');
+      const Cart = require('../models/Cart');
+      const cart = await Cart.findOne({ userId: data.userId }).lean();
+      const user = await User.findById(data.userId).select('email name').lean();
+      if (cart && cart.items.length > 0 && user) {
+        await sendAbandonedCartEmail(user.email, user.name, cart.items);
+      }
+    } else {
+      logger.warn(`Unknown job type: ${type}`);
+    }
+  });
+
+  logger.info('✅ Queue service initialized');
+
+} catch (err) {
+  logger.warn(`⚠️ Queue service initialization failed (Redis may be down): ${err.message}`);
+  
+  // Create no-op queues so callers don't crash
+  const noopQueue = {
+    add: () => Promise.resolve(),
+    removeJobs: () => Promise.resolve(),
+    on: () => {},
+    process: () => {},
+  };
+  emailQueue = emailQueue || noopQueue;
+  reportQueue = reportQueue || noopQueue;
+}
 
 module.exports = {
-    emailQueue,
-    reportQueue
+  emailQueue,
+  reportQueue
 };

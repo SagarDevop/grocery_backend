@@ -9,11 +9,13 @@ const TransactionSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Order',
     required: true,
+    index: true,
   },
   seller_id: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
     required: true,
+    index: true,
   },
   type: {
     type: String,
@@ -44,5 +46,10 @@ const TransactionSchema = new mongoose.Schema({
   payout_id: String, // Reference to the payment gateway payout ID
   metadata: Object
 }, { timestamps: true });
+
+// Compound indexes for dashboard aggregations
+TransactionSchema.index({ seller_id: 1, type: 1, status: 1 });   // Seller earnings
+TransactionSchema.index({ createdAt: -1, type: 1 });              // Admin sales trend
+TransactionSchema.index({ seller_id: 1, createdAt: -1 });         // Seller report export
 
 module.exports = mongoose.model('Transaction', TransactionSchema);

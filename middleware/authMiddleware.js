@@ -1,9 +1,10 @@
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 
 /**
  * Authentication Middleware
- * Checks for a JWT token in the cookies (set as 'token').
+ * Checks for a JWT token in the Authorization header or cookies.
  * Matches the 'login_required' functionality from Flask.
  */
 const protect = async (req, res, next) => {
@@ -28,8 +29,16 @@ const protect = async (req, res, next) => {
     // Verify token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
+    // Validate ObjectId format before querying DB (prevent CastError)
+    if (!mongoose.Types.ObjectId.isValid(decoded.id)) {
+      return res.status(401).json({ 
+        success: false, 
+        message: "Invalid token payload." 
+      });
+    }
+
     // Get user from the token payload and attach to req object
-    req.user = await User.findById(decoded.id).select('-password');
+    req.user = await User.findById(decoded.id).select('-password').lean();
     
     if (!req.user) {
       return res.status(401).json({ 
@@ -38,14 +47,17 @@ const protect = async (req, res, next) => {
       });
     }
 
+    // Convert lean _id to maintain compatibility
+    req.user._id = decoded.id;
+
     next();
   } catch (error) {
     if (error.name === 'JsonWebTokenError') {
-        console.error("❌ Auth Signature Error:", error.message);
+        logger.warn("Auth Signature Error:", error.message);
     } else if (error.name === 'TokenExpiredError') {
-        console.warn("⏳ Auth Token Expired");
+        // Expected flow — don't log as error
     } else {
-        console.error("🔒 Auth Middleware Error:", error.message);
+        logger.error("Auth Middleware Error:", error.message);
     }
 
     res.status(401).json({ 
@@ -66,5 +78,13 @@ const adminOnly = (req, res, next) => {
     res.status(403).json({ error: "Access denied: Admin only" });
   }
 };
+
+// Logger for auth events (uses winston if available, console as fallback)
+let logger;
+try {
+  logger = require('../utils/logger');
+} catch {
+  logger = console;
+}
 
 module.exports = { protect, adminOnly };
