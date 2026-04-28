@@ -41,7 +41,7 @@ try {
   });
 
   redis.on('error', (err) => {
-    if (err.code !== 'ECONNRESET' && err.code !== 'ECONNREFUSED') {
+    if (err.code !== 'ECONNRESET' && err.code !== 'ECONNREFUSED' && err.code !== 'ENOTFOUND') {
       logger.error('Redis Error:', err.message);
     }
   });

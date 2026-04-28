@@ -28,7 +28,7 @@ try {
 
   emailQueue.on('error', (err) => {
     // Only log once if it's a persistent connection issue to avoid log spam
-    if (err.code !== 'ECONNRESET' && err.code !== 'ECONNREFUSED' && err.message) {
+    if (err.code !== 'ECONNRESET' && err.code !== 'ECONNREFUSED' && err.code !== 'ENOTFOUND' && err.message) {
       logger.error(`Email Queue Error: ${err.message}`);
     } else if (!err.message) {
       logger.error('Email Queue encountered an unknown error');
@@ -45,7 +45,7 @@ try {
   });
 
   reportQueue.on('error', (err) => {
-    if (err.code !== 'ECONNRESET' && err.code !== 'ECONNREFUSED' && err.message) {
+    if (err.code !== 'ECONNRESET' && err.code !== 'ECONNREFUSED' && err.code !== 'ENOTFOUND' && err.message) {
       logger.error(`Report Queue Error: ${err.message}`);
     }
   });
