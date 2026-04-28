@@ -52,6 +52,7 @@ app.set('trust proxy', 1);
 const allowedOrigins = [
   'https://grocomart.netlify.app',
   'https://grocery-grocery.vercel.app',
+  'https://front-grocery.vercel.app',
   'https://grocery-store-1-sgws.onrender.com',
   'http://localhost:5173',
   'http://localhost:5174'
